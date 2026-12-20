@@ -12,6 +12,7 @@ import time
 
 from agent.graph import run_agent
 from agent.llm import DailyQuotaExceededError
+from run_log import RunLog
 from api.leads import router as leads_router
 from api.deals import router as deals_router
 from api.emails import router as emails_router
@@ -204,14 +205,17 @@ async def run_sales_agent(req: AgentRequest, request: Request):
         # rate_limit_exceeded'}}" — which reads as the app being broken.
         # Caught specifically here first so the visitor sees a clean,
         # actionable message with the real wait time instead.
+        run = RunLog(linkedin_url)
         try:
             async for event in run_agent(
                 linkedin_url=linkedin_url,
                 message=req.message,
                 lead_id=req.lead_id,
             ):
+                run.add(event)
                 yield f"data: {json.dumps(event)}\n\n"
         except DailyQuotaExceededError as e:
+            run.outcome = "quota"
             wait_minutes = max(1, round(e.wait_seconds / 60))
             friendly_msg = (
                 f"This demo shares a limited daily AI quota, which is currently exhausted. "
@@ -219,8 +223,11 @@ async def run_sales_agent(req: AgentRequest, request: Request):
             )
             yield f"data: {json.dumps({'step': 'error', 'status': 'error', 'msg': friendly_msg})}\n\n"
         except Exception as e:
+            run.outcome = "error"
+            run.error = type(e).__name__
             yield f"data: {json.dumps({'step': 'error', 'status': 'error', 'msg': str(e)})}\n\n"
         finally:
+            run.finish()
             yield "data: [DONE]\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
