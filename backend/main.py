@@ -230,7 +230,13 @@ async def run_sales_agent(req: AgentRequest, request: Request):
             run.finish()
             yield "data: [DONE]\n\n"
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    # no-cache and X-Accel-Buffering stop proxies from holding the stream back,
+    # which would hide the live trace.
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/api/health")

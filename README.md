@@ -132,7 +132,7 @@ flowchart TD
 
 **Persistent memory.** Leads, deals and interactions are stored in SQLite so a lead can be revisited with its history.
 
-**Live SSE trace.** Every node streams a Server-Sent Event to the UI, so the user sees what the agent is doing as it runs.
+**Live SSE trace.** The graph runs in a worker thread and each step sends a Server-Sent Event when it starts and when it finishes, so the browser shows progress while the agent works rather than replaying it afterwards.
 
 ## Reliability Notes
 

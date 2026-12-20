@@ -478,48 +478,116 @@ def build_graph():
 graph = build_graph()
 
 
+# The first "running" message each node adds to the trace. It is sent the moment a
+# step begins (before the node has finished), so the UI can show the step as in
+# progress. A test checks these strings still match the node functions.
+_STEP_START = {
+    "research": "Researching lead from LinkedIn...",
+    "score": "Scoring lead with ML model...",
+    "email": "Drafting personalized cold email...",
+    "save": "Saving to CRM pipeline...",
+}
+_STEP_ORDER = ["research", "score", "email", "save"]
+
+
+def _start_event(step: str) -> dict:
+    return {"step": step, "status": "running", "msg": _STEP_START[step]}
+
+
+def _snapshot(update: dict) -> dict:
+    """Copy a node update, including its trace list.
+
+    The nodes append to one shared trace list. Without a copy, an update that is
+    still waiting in the queue could already contain the next node's events.
+    """
+    snap = {}
+    for node, out in update.items():
+        if isinstance(out, dict):
+            out = dict(out)
+            out["trace"] = list(out.get("trace") or [])
+        snap[node] = out
+    return snap
+
+
 async def run_agent(
     linkedin_url: str = None,
     message: str = None,
     lead_id: int = None,
 ) -> AsyncGenerator[dict, None]:
-    """Run agent and stream trace events."""
-    initial_state: AgentState = {
-        "linkedin_url": linkedin_url,
-        "message": message,
-        "lead_id": lead_id,
-        "profile": None,
-        "company_news": None,
-        "job_postings": None,
-        "tech_stack": None,
-        "lead_score": None,
-        "score_reasons": None,
-        "sentiment": None,
-        "email_draft": None,
-        "deal_id": None,
-        "followup_date": None,
-        "trace": [],
-        "errors": [],
-    }
+    """Run the agent and stream trace events while it works.
 
-    loop = asyncio.get_event_loop()
-    result = await loop.run_in_executor(None, graph.invoke, initial_state)
+    The graph's nodes are blocking calls (HTTP and model requests), so the graph runs
+    in a worker thread and pushes each node's result onto a queue. This generator
+    forwards the new trace events as soon as a node finishes, and sends the next
+    step's "running" event immediately, instead of replaying the whole trace after
+    the run. An exception raised inside the graph is re-raised here, after the events
+    that were already produced, so the caller's error handling still applies.
+    """
+    initial_state = fresh_state(linkedin_url, message, lead_id)
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue = asyncio.Queue()
 
-    for event in result.get("trace", []):
-        yield event
-        await asyncio.sleep(0.1)
+    def worker():
+        try:
+            for update in graph.stream(initial_state, stream_mode="updates"):
+                loop.call_soon_threadsafe(queue.put_nowait, ("update", _snapshot(update)))
+        except Exception as exc:  # re-raised to the caller below
+            loop.call_soon_threadsafe(queue.put_nowait, ("error", exc))
+        finally:
+            loop.call_soon_threadsafe(queue.put_nowait, ("end", None))
+
+    task = loop.run_in_executor(None, worker)
+
+    final: dict = {}
+    seen = 0
+    started = {"research"}
+    failure = None
+
+    yield _start_event("research")
+
+    while True:
+        kind, payload = await queue.get()
+        if kind == "end":
+            break
+        if kind == "error":
+            failure = payload
+            continue
+
+        for node_name, output in payload.items():
+            if isinstance(output, dict):
+                final.update(output)
+            trace = final.get("trace") or []
+            for event in trace[seen:]:
+                already_sent = (
+                    event.get("status") == "running"
+                    and event.get("step") in started
+                    and event.get("msg") == _STEP_START.get(event.get("step"))
+                )
+                if not already_sent:
+                    yield event
+            seen = len(trace)
+
+            if node_name in _STEP_ORDER:
+                idx = _STEP_ORDER.index(node_name) + 1
+                if idx < len(_STEP_ORDER) and _STEP_ORDER[idx] not in started:
+                    started.add(_STEP_ORDER[idx])
+                    yield _start_event(_STEP_ORDER[idx])
+
+    await task
+    if failure is not None:
+        raise failure
 
     yield {
         "step": "complete",
         "status": "done",
         "msg": "Lead processed successfully",
         "data": {
-            "profile": result.get("profile"),
-            "score": result.get("lead_score"),
-            "score_reasons": result.get("score_reasons"),
-            "email": result.get("email_draft"),
-            "deal_id": result.get("deal_id"),
-            "followup": result.get("followup_date"),
+            "profile": final.get("profile"),
+            "score": final.get("lead_score"),
+            "score_reasons": final.get("score_reasons"),
+            "email": final.get("email_draft"),
+            "deal_id": final.get("deal_id"),
+            "followup": final.get("followup_date"),
         },
     }
 
