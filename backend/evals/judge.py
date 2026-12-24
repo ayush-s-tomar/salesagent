@@ -62,8 +62,28 @@ def _check_expected_pass(judge_result: dict, test_case: dict) -> bool:
         return False
     if not actual.get("min_score_met", False):
         return False
+    if actual.get("company_check_ok") is False:
+        return False
+    if actual.get("required_text_ok") is False:
+        return False
 
     return True
+
+
+def _family(model: str) -> str:
+    """Rough model family: "openai/gpt-oss-120b" -> "gpt", "llama-3.3-70b" -> "llama"."""
+    return (model or "").split("/")[-1].split("-")[0].lower()
+
+
+def judge_is_independent() -> bool:
+    """True when the judge model is from a different family than the generator."""
+    generator = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    return _family(JUDGE_MODEL) != _family(generator)
+
+
+def _extra_options(model: str) -> dict:
+    """Only gpt-oss models take the reasoning_effort option; others may reject it."""
+    return {"extra_body": {"reasoning_effort": "low"}} if "gpt-oss" in (model or "") else {}
 
 
 def judge_output(agent_result: dict, test_case: dict) -> dict:
@@ -82,6 +102,14 @@ def judge_output(agent_result: dict, test_case: dict) -> dict:
     found_forbidden = [f for f in forbidden if f.lower() in email.lower()]
     no_forbidden = len(found_forbidden) == 0
     min_score_met = (lead_score or 0) >= criteria.get("min_score", 0)
+
+    # Objective checks that need no judge: a profile with no public data must not
+    # end up with a company, and some cases require specific text in the email.
+    company_check_ok = True
+    if criteria.get("company_must_be_empty"):
+        company_check_ok = not (profile.get("company") or "").strip()
+    missing_required = [s for s in criteria.get("must_contain", []) if s.lower() not in email.lower()]
+    required_text_ok = not missing_required
 
     prompt = f"""TEST CASE ID: {test_case['id']}
 NOTES: {test_case.get('notes', 'n/a')}
@@ -114,8 +142,8 @@ mentions_company and has_specific_hook."""
             {"role": "user", "content": prompt},
         ],
         max_tokens=1500,
-        extra_body={"reasoning_effort": "low"},
         temperature=0,
+        **_extra_options(JUDGE_MODEL),
     )
 
     raw = resp.choices[0].message.content or "{}"
@@ -142,6 +170,9 @@ mentions_company and has_specific_hook."""
     result["criteria_results"]["under_word_limit"] = under_limit
     result["criteria_results"]["no_forbidden_placeholders"] = no_forbidden
     result["criteria_results"]["min_score_met"] = min_score_met
+    result["criteria_results"]["company_check_ok"] = company_check_ok
+    result["criteria_results"]["required_text_ok"] = required_text_ok
+    result["missing_required"] = missing_required
     result["word_count"] = word_count
     result["forbidden_found"] = found_forbidden
 

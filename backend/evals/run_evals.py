@@ -21,7 +21,7 @@ load_dotenv()
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from agent.graph import run_agent
-from evals.judge import judge_output
+from evals.judge import judge_output, JUDGE_MODEL, judge_is_independent
 
 EVALS_DIR = Path(__file__).parent
 GOLDEN_SET_PATH = EVALS_DIR / "golden_set.json"
@@ -84,6 +84,38 @@ async def run_single_case(test_case: dict) -> dict:
     }
 
 
+def select_cases(cases, argv):
+    """Pick cases from the command line: --only id1,id2  --group name  --limit N."""
+    args = list(argv)
+    selected = list(cases)
+
+    if "--only" in args:
+        i = args.index("--only")
+        wanted = [x.strip() for x in args[i + 1].split(",")] if i + 1 < len(args) else []
+        known = {c["id"] for c in cases}
+        unknown = [w for w in wanted if w not in known]
+        if not wanted or unknown:
+            raise SystemExit(f"Unknown or missing case id(s): {unknown or 'none given'}")
+        selected = [c for c in selected if c["id"] in wanted]
+
+    if "--group" in args:
+        i = args.index("--group")
+        group = args[i + 1] if i + 1 < len(args) else ""
+        selected = [c for c in selected if c.get("group") == group]
+        if not selected:
+            raise SystemExit(f"No cases in group '{group}'")
+
+    if "--limit" in args:
+        i = args.index("--limit")
+        try:
+            n = int(args[i + 1])
+        except (IndexError, ValueError):
+            raise SystemExit("--limit needs a whole number")
+        selected = selected[: max(n, 0)]
+
+    return selected
+
+
 async def run_all():
     if not os.getenv("GROQ_API_KEY"):
         print("ERROR: GROQ_API_KEY not found. Check your .env file exists in backend/ and has GROQ_API_KEY set.")
@@ -92,13 +124,14 @@ async def run_all():
         print("ERROR: TAVILY_API_KEY not found. Check your .env file exists in backend/ and has TAVILY_API_KEY set.")
         return
 
-    golden_set = json.loads(GOLDEN_SET_PATH.read_text())
+    golden_set = select_cases(json.loads(GOLDEN_SET_PATH.read_text()), sys.argv[1:])
     print(f"Running {len(golden_set)} eval cases against live agent...\n")
 
     results = []
     for i, case in enumerate(golden_set, 1):
         print(f"[{i}/{len(golden_set)}] {case['id']} - {case['linkedin_url']}")
         result = await run_single_case(case)
+        result["group"] = case.get("group")
         results.append(result)
         status = "PASS" if result["judge"].get("overall_pass") else "FAIL"
         print(f"    -> {status} | latency={result['latency_sec']}s | avg_score="
@@ -119,6 +152,17 @@ def _avg_score(judge: dict) -> float:
     return statistics.mean(scores) if scores else 0.0
 
 
+def _by_group(results: list) -> dict:
+    groups = {}
+    for r in results:
+        name = r.get("group") or "ungrouped"
+        entry = groups.setdefault(name, {"passed": 0, "total": 0})
+        entry["total"] += 1
+        if r["judge"].get("overall_pass"):
+            entry["passed"] += 1
+    return groups
+
+
 def build_summary(results: list) -> dict:
     n = len(results)
     passed = sum(1 for r in results if r["judge"].get("overall_pass"))
@@ -135,6 +179,9 @@ def build_summary(results: list) -> dict:
         "avg_latency_sec": round(statistics.mean(latencies), 2) if latencies else 0,
         "error_count": len(errors),
         "failing_ids": [r["id"] for r in results if not r["judge"].get("overall_pass")],
+        "by_group": _by_group(results),
+        "judge_model": JUDGE_MODEL,
+        "judge_independent": judge_is_independent(),
     }
 
 
@@ -154,6 +201,11 @@ def print_summary(summary: dict):
     print(f"Avg quality score: {summary['avg_quality_score']}/5")
     print(f"Avg latency:       {summary['avg_latency_sec']}s")
     print(f"Errors:            {summary['error_count']}")
+    for group, counts in (summary.get("by_group") or {}).items():
+        print(f"  {group}: {counts['passed']}/{counts['total']}")
+    if summary.get("judge_model"):
+        note = "independent of the generator" if summary.get("judge_independent") else "same model family as the generator"
+        print(f"Judge model:       {summary['judge_model']} ({note})")
     if summary["failing_ids"]:
         print(f"Failing cases:     {', '.join(summary['failing_ids'])}")
     print("=" * 50)

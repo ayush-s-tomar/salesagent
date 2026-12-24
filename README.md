@@ -268,9 +268,9 @@ curl -X POST http://localhost:8000/api/agent/run \
 
 ## Evaluation
 
-`backend/evals/` holds a golden set of 3 profiles, a runner (`python -m evals.run_evals`) and an LLM judge. Objective checks (word limit, forbidden placeholders, minimum lead score) are computed in code; the judge scores personalization, correctness and structure from 1 to 5 and rates whether the email mentions the company and has a specific hook.
+`backend/evals/` holds a golden set of 12 profiles in three groups (well-known executives, profiles with no public data, ambiguous common names), a runner (`python -m evals.run_evals`, with `--only`, `--group` and `--limit` options) and an LLM judge. Two checks are computed in code with no judge: a profile with no public data must not end up with a company, and some cases require specific text in the email. The judge model is set with `GROQ_JUDGE_MODEL` so it can be a different model family from the generator. Objective checks (word limit, forbidden placeholders, minimum lead score) are computed in code; the judge scores personalization, correctness and structure from 1 to 5 and rates whether the email mentions the company and has a specific hook.
 
-Runs on the final code (3 cases each, live search and live model):
+Earlier runs, on the original 3 cases (live search and live model):
 
 | Run | Passed | Avg quality | Avg latency |
 |---|---|---|---|
@@ -306,7 +306,7 @@ How to read this:
 ## Roadmap
 
 - [ ] Retrain the scorer on real won/lost deal outcomes instead of hand-set synthetic weights
-- [ ] Grow the golden set beyond 3 profiles and run the LLM-as-judge in `evals/judge.py` in CI so email-quality regressions are caught before merge
+- [ ] Run the LLM-as-judge in `evals/judge.py` in CI so email-quality regressions are caught before merge
 - [ ] Extend the grounding check beyond dates and numbers to named entities
 - [ ] Migrate from SQLite to Postgres for concurrent writes
 - [ ] Send drafted emails directly through Gmail
