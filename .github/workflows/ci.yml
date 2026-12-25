@@ -34,7 +34,15 @@ jobs:
           GROQ_API_KEY: test-dummy-key
           TAVILY_API_KEY: test-dummy-key
           SENDER_NAME: "Test Sender"
-        run: pytest tests/ -v
+        run: pytest tests/ -v --ignore=tests/test_pipeline_scenarios.py
+
+      - name: Offline pipeline scenarios (no network, no API keys)
+        working-directory: backend
+        env:
+          GROQ_API_KEY: test-dummy-key
+          TAVILY_API_KEY: test-dummy-key
+          SENDER_NAME: "Test Sender"
+        run: pytest tests/test_pipeline_scenarios.py -v
 
   frontend-build:
     runs-on: ubuntu-latest

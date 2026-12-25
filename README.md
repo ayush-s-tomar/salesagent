@@ -282,6 +282,10 @@ How to read this:
 - Scores and latency vary between runs because search results and the model vary. The thin-profile case is the slowest because a wrong first search triggers a second search and model call.
 - With 3 cases and an LLM judge this is a regression check, not a benchmark. A larger golden set is on the roadmap.
 
+### Offline pipeline tests
+
+`backend/tests/test_pipeline_scenarios.py` runs the real pipeline (research, scoring, drafting, validation, fallback, saving) against scripted search and model responses from `backend/tests/fixtures/pipeline_scenarios.json`. It covers failures found while building this project: an invented company on a thin profile, a search that returns the wrong person, a compound company name, a draft with invented numbers, empty model output and failed searches. It uses no network and no API keys, blocks outbound connections, and runs in CI on every push. It checks the wiring and the guardrails, not the quality of real model output, which is what the live evals above are for.
+
 ## Troubleshooting
 
 | What you see | Why | What to do |
