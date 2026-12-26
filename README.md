@@ -190,7 +190,7 @@ salesagent/
 │       └── components/
 │           └── Sidebar.js
 ├── docs/                    # Demo GIF, screenshot, video
-├── .github/workflows/ci.yml # Smoke and unit tests on every push/PR
+├── .github/workflows/ci.yml # Backend tests, frontend tests and a frontend build on every push/PR
 ├── render.yaml
 ├── LICENSE
 └── README.md
@@ -232,7 +232,7 @@ npm start
 
 **MCP server (optional):** `cd backend && python mcp_server/server.py` starts a stdio MCP server exposing `get_profile` and `draft_email`. Its email tool uses only the profile it is given and does not run the research pipeline or the output checks.
 
-**Run the tests:** `pip install pytest`, then `cd backend && pytest`. The unit tests stub the external services (Groq, Tavily), and CI runs them on every push.
+**Run the tests:** `pip install pytest`, then `cd backend && pytest`. The unit tests stub the external services (Groq, Tavily), and CI runs them on every push. Frontend tests: `cd frontend && npx react-scripts test --watchAll=false`; CI runs them before the production build.
 
 ## API Reference
 

@@ -62,6 +62,12 @@ jobs:
         working-directory: frontend
         run: npm install --no-audit --no-fund
 
+      - name: Run frontend tests
+        working-directory: frontend
+        env:
+          CI: "true"
+        run: npx react-scripts test --watchAll=false
+
       - name: Build
         working-directory: frontend
         env:
