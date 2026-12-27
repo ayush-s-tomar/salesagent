@@ -10,6 +10,23 @@ export default function LeadsPage() {
   const [regenTone, setRegenTone] = useState('professional');
   const [regenLoading, setRegenLoading] = useState(false);
   const [regenMsg, setRegenMsg] = useState('');
+  const [feedback, setFeedback] = useState(null);
+  const [feedbackReason, setFeedbackReason] = useState('');
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [feedbackMsg, setFeedbackMsg] = useState('');
+  const selectedId = selected ? selected.id : null;
+
+  useEffect(() => {
+    setFeedbackReason('');
+    setFeedbackMsg('');
+    if (!selectedId) { setFeedback(null); return undefined; }
+    let cancelled = false;
+    fetch(`${API}/api/leads/${selectedId}/feedback`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (!cancelled) setFeedback(d && d.rating ? d : null); })
+      .catch(() => { if (!cancelled) setFeedback(null); });
+    return () => { cancelled = true; };
+  }, [selectedId]);
   const [draftDirty, setDraftDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
@@ -34,6 +51,29 @@ export default function LeadsPage() {
       if (!r.ok) return;
       setSelected(await r.json());
     } catch (_) {}
+  }
+
+  async function sendFeedback(rating) {
+    if (!selected) return;
+    setFeedbackBusy(true); setFeedbackMsg('');
+    try {
+      const r = await fetch(`${API}/api/leads/${selected.id}/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating, reason: feedbackReason }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setFeedbackMsg(typeof data.detail === 'string' ? data.detail : `Request failed (${r.status}).`);
+        return;
+      }
+      setFeedback(data);
+      setFeedbackMsg('Thanks, saved.');
+    } catch (_) {
+      setFeedbackMsg('Could not reach the server.');
+    } finally {
+      setFeedbackBusy(false);
+    }
   }
 
   async function regenerate() {
@@ -250,6 +290,39 @@ export default function LeadsPage() {
                   </button>
                 </div>
                 {regenMsg && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>{regenMsg}</div>}
+                <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>RATE THIS EMAIL</div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => sendFeedback('up')}
+                      disabled={feedbackBusy || draftDirty}
+                      style={{ fontSize: 12, padding: '5px 12px', background: feedback && feedback.rating === 'up' ? 'var(--green)' : 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 6, color: feedback && feedback.rating === 'up' ? 'white' : 'var(--text)', cursor: feedbackBusy || draftDirty ? 'not-allowed' : 'pointer' }}
+                    >
+                      Good
+                    </button>
+                    <button
+                      onClick={() => sendFeedback('down')}
+                      disabled={feedbackBusy || draftDirty}
+                      style={{ fontSize: 12, padding: '5px 12px', background: feedback && feedback.rating === 'down' ? 'var(--red)' : 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 6, color: feedback && feedback.rating === 'down' ? 'white' : 'var(--text)', cursor: feedbackBusy || draftDirty ? 'not-allowed' : 'pointer' }}
+                    >
+                      Needs work
+                    </button>
+                    <input
+                      value={feedbackReason}
+                      onChange={e => setFeedbackReason(e.target.value)}
+                      maxLength={500}
+                      placeholder="Optional: why?"
+                      style={{ flex: 1, minWidth: 140, fontSize: 12, padding: '5px 10px', background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', outline: 'none' }}
+                    />
+                  </div>
+                  {draftDirty && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>Save this version first to rate the rewrite.</div>}
+                  {feedbackMsg && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>{feedbackMsg}</div>}
+                  {feedback && !feedbackMsg && (
+                    <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>
+                      Current rating: {feedback.rating === 'up' ? 'Good' : 'Needs work'}{feedback.reason ? ' - ' + feedback.reason : ''}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
