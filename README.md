@@ -78,6 +78,8 @@ We help sales teams turn signals like this into prioritized, personalized outrea
 Best,
 Ayush Singh Tomar
 
+**Changelog:** see [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
+
 ## Why I Built This
 
 Manual B2B lead research is slow: check LinkedIn, search for company news, read job postings to infer priorities, then write an email from scratch. It is a multi-step, tool-using task that suits an LLM agent, so I built one that runs the whole loop: research, score, draft, save.

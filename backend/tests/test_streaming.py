@@ -18,7 +18,7 @@ URL = "https://www.linkedin.com/in/jane-doe/"
 
 START = {
     "research": "Researching lead from LinkedIn...",
-    "score": "Scoring lead with ML model...",
+    "score": "Scoring lead...",
     "email": "Drafting personalized cold email...",
     "save": "Saving to CRM pipeline...",
 }

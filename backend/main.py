@@ -21,7 +21,7 @@ from api.feedback import router as feedback_router
 from memory.store import init_db, storage_backend
 from visitor import owner_from_header
 
-app = FastAPI(title="SalesAgent API", version="1.0.0")
+app = FastAPI(title="SalesAgent API", version="1.1.0")
 
 # FIX (CORS blocked in browser despite allow_origins=["*"]):
 # Per the CORS spec, browsers refuse to honor a wildcard Access-Control-

@@ -115,7 +115,7 @@ Gather as much relevant sales intelligence as possible."""
 def node_score(state: AgentState) -> AgentState:
     """Score the lead using ML model."""
     trace = state.get("trace", [])
-    trace.append({"step": "score", "status": "running", "msg": "Scoring lead with ML model..."})
+    trace.append({"step": "score", "status": "running", "msg": "Scoring lead..."})
 
     profile = state.get("profile", {})
     features = {
@@ -502,7 +502,7 @@ graph = build_graph()
 # progress. A test checks these strings still match the node functions.
 _STEP_START = {
     "research": "Researching lead from LinkedIn...",
-    "score": "Scoring lead with ML model...",
+    "score": "Scoring lead...",
     "email": "Drafting personalized cold email...",
     "save": "Saving to CRM pipeline...",
 }
