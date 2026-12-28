@@ -88,7 +88,7 @@ export default function Sidebar({ current, onNav }) {
         borderTop: '1px solid var(--border)', marginLeft: 24, marginRight: 24, paddingTop: 16,
       }}>
         <div style={{ fontSize: 10.5, color: 'var(--muted)', letterSpacing: '0.02em' }}>
-          v1.0.0 · Portfolio Project
+          v1.1.0 · Portfolio Project
         </div>
       </div>
     </aside>
