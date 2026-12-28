@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
 import ErrorBoundary from './components/ErrorBoundary';
+import { installVisitorHeader } from './utils/visitor';
 import AgentPage from './pages/AgentPage';
 import PipelinePage from './pages/PipelinePage';
 import LeadsPage from './pages/LeadsPage';
+
+installVisitorHeader();
 
 export default function App() {
   const [page, setPage] = useState('agent');
