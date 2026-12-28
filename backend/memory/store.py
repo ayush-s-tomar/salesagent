@@ -11,6 +11,8 @@ leads. Deals and interactions belong to a lead and are reached through it.
 import os
 import re
 import sqlite3
+import threading
+import time
 from contextlib import contextmanager
 from urllib.parse import urlparse
 
@@ -67,22 +69,140 @@ def _redact(message: str) -> str:
     return message.replace(password, "***") if password else message
 
 
+POOL_SIZE_DEFAULT = 5
+_PING_AFTER = 30      # seconds idle before a pooled connection is tested before reuse
+_DISCARD_AFTER = 240  # seconds idle before it is closed instead of reused (hosted databases suspend)
+
+
+def _pool_size() -> int:
+    """Idle connections to keep (DB_POOL_SIZE). 0 turns pooling off; invalid values use the default."""
+    raw = os.getenv("DB_POOL_SIZE")
+    if raw is None or not raw.strip():
+        return POOL_SIZE_DEFAULT
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return POOL_SIZE_DEFAULT
+
+
+def _connect_pg():
+    import psycopg
+    from psycopg.rows import dict_row
+
+    # prepare_threshold=None keeps this working through a pooled connection.
+    return psycopg.connect(
+        os.environ["DATABASE_URL"],
+        row_factory=dict_row,
+        connect_timeout=15,
+        prepare_threshold=None,
+    )
+
+
+class _PgPool:
+    """A small pool of idle Postgres connections.
+
+    Opening a connection to a hosted database costs a network round trip and a TLS
+    handshake, so connections are kept and reused. max_idle limits how many are kept
+    idle, not how many exist: when all are busy a new one is opened, and extras are
+    closed when returned. A connection that went stale while idle is never handed out.
+    """
+
+    def __init__(self, connect, max_idle, clock=time.monotonic):
+        self._connect = connect
+        self._max_idle = max_idle
+        self._clock = clock
+        self._idle = []  # (connection, time it was returned)
+        self._lock = threading.Lock()
+
+    def idle_count(self):
+        with self._lock:
+            return len(self._idle)
+
+    @staticmethod
+    def _dead(conn):
+        return bool(getattr(conn, "closed", False) or getattr(conn, "broken", False))
+
+    @staticmethod
+    def _close(conn):
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    def _usable(self, conn, idle_for):
+        if self._dead(conn) or idle_for > _DISCARD_AFTER:
+            return False
+        if idle_for > _PING_AFTER:
+            try:
+                conn.execute("SELECT 1")
+                conn.rollback()
+            except Exception:
+                return False
+        return True
+
+    def acquire(self):
+        while True:
+            with self._lock:
+                item = self._idle.pop() if self._idle else None  # most recently used first
+            if item is None:
+                return self._connect()
+            conn, since = item
+            if self._usable(conn, self._clock() - since):
+                return conn
+            self._close(conn)
+
+    def release(self, conn):
+        try:
+            if self._dead(conn):
+                raise RuntimeError("dead connection")
+            conn.rollback()  # the next user starts with no open transaction
+        except Exception:
+            self._close(conn)
+            return
+        with self._lock:
+            if len(self._idle) < self._max_idle:
+                self._idle.append((conn, self._clock()))
+                return
+        self._close(conn)
+
+    def close_all(self):
+        with self._lock:
+            idle, self._idle = self._idle, []
+        for conn, _since in idle:
+            self._close(conn)
+
+
+_pool = None
+_pool_lock = threading.Lock()
+
+
+def _pg_pool():
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            _pool = _PgPool(_connect_pg, _pool_size())
+        return _pool
+
+
+def _reset_pool():
+    """Close and forget the shared pool (used by tests)."""
+    global _pool
+    with _pool_lock:
+        old, _pool = _pool, None
+    if old is not None:
+        old.close_all()
+
+
 class _Conn:
     """Small wrapper so the store functions run unchanged on SQLite and Postgres."""
 
     def __init__(self):
         self.pg = _use_postgres()
+        self._released = False
         if self.pg:
-            import psycopg
-            from psycopg.rows import dict_row
-
-            # prepare_threshold=None keeps this working through a pooled connection.
-            self.raw = psycopg.connect(
-                os.environ["DATABASE_URL"],
-                row_factory=dict_row,
-                connect_timeout=15,
-                prepare_threshold=None,
-            )
+            # Reused from a small pool: a new connection to a hosted database costs a
+            # network round trip and a TLS handshake on every call.
+            self.raw = _pg_pool().acquire()
         else:
             self.raw = sqlite3.connect(DB_PATH)
             self.raw.row_factory = sqlite3.Row
@@ -102,7 +222,13 @@ class _Conn:
         self.raw.rollback()
 
     def close(self):
-        self.raw.close()
+        if self._released:
+            return
+        self._released = True
+        if self.pg:
+            _pg_pool().release(self.raw)
+        else:
+            self.raw.close()
 
     def __getattr__(self, name):
         if name == "raw":
