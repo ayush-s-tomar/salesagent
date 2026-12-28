@@ -457,7 +457,7 @@ def node_save(state: AgentState) -> AgentState:
         "score": state.get("lead_score", 0),
         "email_draft": state.get("email_draft", ""),
         "stage": "Lead",
-    })
+    }, owner=state.get("owner") or "")
 
     followup = (datetime.now() + timedelta(days=3)).strftime("%Y-%m-%d")
 
@@ -532,6 +532,7 @@ async def run_agent(
     linkedin_url: str = None,
     message: str = None,
     lead_id: int = None,
+    owner: str = "",
 ) -> AsyncGenerator[dict, None]:
     """Run the agent and stream trace events while it works.
 
@@ -543,6 +544,7 @@ async def run_agent(
     that were already produced, so the caller's error handling still applies.
     """
     initial_state = fresh_state(linkedin_url, message, lead_id)
+    initial_state["owner"] = owner
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue()
 
@@ -614,6 +616,7 @@ async def run_agent(
 def fresh_state(linkedin_url: str = None, message: str = None, lead_id: int = None) -> AgentState:
     """Build a blank initial state for a new agent run."""
     return {
+        "owner": "",
         "linkedin_url": linkedin_url,
         "message": message,
         "lead_id": lead_id,

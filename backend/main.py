@@ -18,7 +18,8 @@ from api.deals import router as deals_router
 from api.emails import router as emails_router
 from api.outcomes import router as outcomes_router
 from api.feedback import router as feedback_router
-from memory.store import init_db
+from memory.store import init_db, storage_backend
+from visitor import owner_from_header
 
 app = FastAPI(title="SalesAgent API", version="1.0.0")
 
@@ -179,6 +180,7 @@ async def run_sales_agent(req: AgentRequest, request: Request):
     if not req.linkedin_url and not req.message:
         raise HTTPException(400, "Provide linkedin_url or message")
 
+    owner = owner_from_header(request.headers.get("X-Visitor-Id"))
     linkedin_url = _normalize_linkedin_url(req.linkedin_url)
     if linkedin_url is None:
         raise HTTPException(
@@ -213,6 +215,7 @@ async def run_sales_agent(req: AgentRequest, request: Request):
         try:
             async for event in run_agent(
                 linkedin_url=linkedin_url,
+                owner=owner,
                 message=req.message,
                 lead_id=req.lead_id,
             ):
@@ -253,4 +256,5 @@ def health():
         "status": "ok",
         "groq_configured": bool(os.getenv("GROQ_API_KEY")),
         "tavily_configured": bool(os.getenv("TAVILY_API_KEY")),
+        "storage": storage_backend(),
     }
