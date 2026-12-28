@@ -42,6 +42,8 @@ If the Groq daily quota is used up, the UI shows a clear error. Try again after 
 
 Each generated email can be copied, opened in your email app (a `mailto:` link), or downloaded as a `.txt` file.
 
+On the Leads page you can also mark an email as sent and record what happened next (replied, meeting booked, no reply). Outcomes are entered by hand, since the app cannot see an inbox, and the first "sent" keeps a snapshot of the draft so the result stays tied to the text that was sent. The summary shows reply and meeting rates with a small-sample flag below 20 sent emails. It does not move the deal stage automatically.
+
 On the Leads page each email can be rated "Good" or "Needs work" with an optional reason. A rating is stored with a snapshot of the email it was given for, so it stays attached to the right draft if the email is edited later. Ratings measure email quality and do not change the agent's behavior.
 
 ## Example Output
@@ -249,6 +251,10 @@ npm start
 | GET | `/api/deals/` | All deals with pipeline stages |
 | PATCH | `/api/deals/{id}/stage` | Move a deal to a new stage |
 | POST | `/api/emails/regenerate` | Regenerate an email with a different tone |
+| POST | `/api/leads/{id}/outcome` | Record that a lead's email was sent, and later whether it got a reply or a meeting |
+| GET | `/api/leads/{id}/outcome` | The current outcome for a lead |
+| DELETE | `/api/leads/{id}/outcome` | Undo an outcome (for a lead marked as sent by mistake) |
+| GET | `/api/outcomes/summary` | Counts of sent, replied, meeting and no-reply, with reply and meeting rates |
 | POST | `/api/leads/{id}/feedback` | Rate a lead's email as up or down, with an optional reason |
 | GET | `/api/leads/{id}/feedback` | The current rating for a lead's email |
 | GET | `/api/feedback/summary` | Counts of up and down ratings |

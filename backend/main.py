@@ -16,6 +16,7 @@ from run_log import RunLog
 from api.leads import router as leads_router
 from api.deals import router as deals_router
 from api.emails import router as emails_router
+from api.outcomes import router as outcomes_router
 from api.feedback import router as feedback_router
 from memory.store import init_db
 
@@ -70,6 +71,7 @@ app.add_middleware(
 app.include_router(leads_router, prefix="/api/leads", tags=["Leads"])
 app.include_router(deals_router, prefix="/api/deals", tags=["Deals"])
 app.include_router(emails_router, prefix="/api/emails", tags=["Emails"])
+app.include_router(outcomes_router, prefix="/api", tags=["Outcomes"])
 app.include_router(feedback_router, prefix="/api", tags=["Feedback"])
 
 
