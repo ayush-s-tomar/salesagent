@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
 const API = process.env.REACT_APP_API_URL || '';
+const OUTCOME_LABELS = { sent: 'Sent', replied: 'Replied', meeting: 'Meeting booked', no_reply: 'No reply' };
 const STAGES = ['Lead', 'Contacted', 'Qualified', 'Proposal', 'Closed Won', 'Closed Lost'];
 
 export default function LeadsPage() {
@@ -10,6 +11,26 @@ export default function LeadsPage() {
   const [regenTone, setRegenTone] = useState('professional');
   const [regenLoading, setRegenLoading] = useState(false);
   const [regenMsg, setRegenMsg] = useState('');
+  const [outcome, setOutcome] = useState(null);
+  const [outcomeStats, setOutcomeStats] = useState(null);
+  const [outcomeBusy, setOutcomeBusy] = useState(false);
+  const [outcomeMsg, setOutcomeMsg] = useState('');
+  const outcomeLeadId = selected ? selected.id : null;
+
+  useEffect(() => {
+    setOutcomeMsg('');
+    if (!outcomeLeadId) { setOutcome(null); return undefined; }
+    let cancelled = false;
+    fetch(`${API}/api/leads/${outcomeLeadId}/outcome`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (!cancelled) setOutcome(d && d.status ? d : null); })
+      .catch(() => { if (!cancelled) setOutcome(null); });
+    fetch(`${API}/api/outcomes/summary`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (!cancelled && d) setOutcomeStats(d); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [outcomeLeadId]);
   const [feedback, setFeedback] = useState(null);
   const [feedbackReason, setFeedbackReason] = useState('');
   const [feedbackBusy, setFeedbackBusy] = useState(false);
@@ -73,6 +94,51 @@ export default function LeadsPage() {
       setFeedbackMsg('Could not reach the server.');
     } finally {
       setFeedbackBusy(false);
+    }
+  }
+
+  async function refreshOutcomeStats() {
+    try {
+      const r = await fetch(`${API}/api/outcomes/summary`);
+      if (r.ok) setOutcomeStats(await r.json());
+    } catch (_) {}
+  }
+
+  async function sendOutcome(status) {
+    if (!selected) return;
+    setOutcomeBusy(true); setOutcomeMsg('');
+    try {
+      const r = await fetch(`${API}/api/leads/${selected.id}/outcome`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setOutcomeMsg(typeof data.detail === 'string' ? data.detail : `Request failed (${r.status}).`);
+        return;
+      }
+      setOutcome(data);
+      refreshOutcomeStats();
+    } catch (_) {
+      setOutcomeMsg('Could not reach the server.');
+    } finally {
+      setOutcomeBusy(false);
+    }
+  }
+
+  async function removeOutcome() {
+    if (!selected) return;
+    setOutcomeBusy(true); setOutcomeMsg('');
+    try {
+      const r = await fetch(`${API}/api/leads/${selected.id}/outcome`, { method: 'DELETE' });
+      if (!r.ok) { setOutcomeMsg(`Request failed (${r.status}).`); return; }
+      setOutcome(null);
+      refreshOutcomeStats();
+    } catch (_) {
+      setOutcomeMsg('Could not reach the server.');
+    } finally {
+      setOutcomeBusy(false);
     }
   }
 
@@ -323,6 +389,57 @@ export default function LeadsPage() {
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+
+            {selected.email_draft && (
+              <div style={{ marginBottom: 16, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>OUTCOME</div>
+                {!outcome ? (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => sendOutcome('sent')}
+                      disabled={outcomeBusy || draftDirty}
+                      style={{ fontSize: 12, padding: '5px 12px', background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', cursor: outcomeBusy || draftDirty ? 'not-allowed' : 'pointer' }}
+                    >
+                      Mark as sent
+                    </button>
+                    <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                      {draftDirty ? 'Save this version first.' : 'Not marked as sent yet.'}
+                    </span>
+                  </div>
+                ) : (
+                  <div>
+                    <div style={{ fontSize: 12, marginBottom: 8 }}>
+                      {OUTCOME_LABELS[outcome.status] || outcome.status} - sent {String(outcome.sent_at || '').slice(0, 10)}
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {Object.keys(OUTCOME_LABELS).filter(s => s !== outcome.status).map(s => (
+                        <button
+                          key={s}
+                          onClick={() => sendOutcome(s)}
+                          disabled={outcomeBusy}
+                          style={{ fontSize: 12, padding: '5px 12px', background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', cursor: outcomeBusy ? 'not-allowed' : 'pointer' }}
+                        >
+                          {OUTCOME_LABELS[s]}
+                        </button>
+                      ))}
+                      <button
+                        onClick={removeOutcome}
+                        disabled={outcomeBusy}
+                        style={{ fontSize: 12, padding: '5px 12px', background: 'none', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--muted)', cursor: outcomeBusy ? 'not-allowed' : 'pointer' }}
+                      >
+                        Undo
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {outcomeMsg && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>{outcomeMsg}</div>}
+                {outcomeStats && outcomeStats.total_sent > 0 && (
+                  <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
+                    All leads: {outcomeStats.total_sent} sent, {outcomeStats.replied + outcomeStats.meeting} replied ({Math.round((outcomeStats.reply_rate || 0) * 100)}%){outcomeStats.sample_is_small ? ' - small sample, read with care' : ''}
+                  </div>
+                )}
               </div>
             )}
 
