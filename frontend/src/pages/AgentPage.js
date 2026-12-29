@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, BarChart3, PenLine, Save, PartyPopper, Loader2, Play, Copy, CheckCircle2, Mail, Download } from 'lucide-react';
 import { mailtoHref, downloadTextFile, emailFileName } from '../utils/email';
+import { loadSender, saveSender, senderPayload, LIMITS } from '../utils/sender';
 
 const API = process.env.REACT_APP_API_URL || '';
 
@@ -23,6 +24,10 @@ export default function AgentPage() {
   const [backendWarm, setBackendWarm] = useState(false);
   const [copied, setCopied] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [sender, setSender] = useState(loadSender);
+  const [senderOpen, setSenderOpen] = useState(false);
+
+  useEffect(() => { saveSender(sender); }, [sender]);
   const timerRef = useRef(null);
 
   // FIX: Render's free-tier backend spins down after inactivity and takes
@@ -77,7 +82,7 @@ export default function AgentPage() {
       const resp = await fetch(`${API}/api/agent/run`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ linkedin_url: url }),
+        body: JSON.stringify({ linkedin_url: url, ...senderPayload(sender) }),
       });
 
       if (!resp.ok) {
@@ -182,6 +187,41 @@ export default function AgentPage() {
           </button>
         </div>
       )}
+
+      {/* Sender settings: who the email is signed by and what is offered. Kept in this browser only. */}
+      <div style={{ marginBottom: 12 }}>
+        <button
+          onClick={() => setSenderOpen(o => !o)}
+          style={{ background: 'none', border: 'none', padding: 0, color: 'var(--accent2)', cursor: 'pointer', fontSize: 12, textDecoration: 'underline' }}
+        >
+          {senderOpen ? 'Hide sender settings' : 'Sender settings (optional)'}
+        </button>
+        {senderOpen && (
+          <div style={{ marginTop: 10, padding: 14, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8 }}>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <input
+                value={sender.name}
+                onChange={e => setSender(s => ({ ...s, name: e.target.value }))}
+                maxLength={LIMITS.name}
+                disabled={running}
+                placeholder="Your name (signs the email)"
+                style={{ flex: '1 1 180px', padding: '8px 12px', background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', fontSize: 13, outline: 'none' }}
+              />
+              <input
+                value={sender.product}
+                onChange={e => setSender(s => ({ ...s, product: e.target.value }))}
+                maxLength={LIMITS.product}
+                disabled={running}
+                placeholder="What you offer, e.g. software that helps freelancers send invoices"
+                style={{ flex: '3 1 280px', padding: '8px 12px', background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 6, color: 'var(--text)', fontSize: 13, outline: 'none' }}
+              />
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 8 }}>
+              Leave blank to use the demo defaults. Saved in this browser only.
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Cold-start hint, only shown once the wait is long enough to matter */}
       {running && elapsed >= 8 && elapsed < 70 && (
