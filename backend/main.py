@@ -3,7 +3,7 @@ load_dotenv()
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 import json
 import os
@@ -12,6 +12,7 @@ import time
 
 from agent.graph import run_agent
 from agent.llm import DailyQuotaExceededError
+from sender_settings import clean_sender
 from run_log import RunLog
 from api.leads import router as leads_router
 from api.deals import router as deals_router
@@ -80,6 +81,8 @@ class AgentRequest(BaseModel):
     linkedin_url: Optional[str] = None
     message: Optional[str] = None
     lead_id: Optional[int] = None
+    sender_name: Optional[str] = Field(default=None, max_length=1000)
+    sender_product: Optional[str] = Field(default=None, max_length=1000)
 
 
 @app.on_event("startup")
@@ -188,6 +191,8 @@ async def run_sales_agent(req: AgentRequest, request: Request):
             "Please enter a LinkedIn profile URL, for example https://www.linkedin.com/in/your-name",
         )
 
+    sender = clean_sender(req.sender_name, req.sender_product)
+
     client_ip = _get_client_ip(request)
     retry_after = _check_rate_limit(client_ip)
     if retry_after is not None:
@@ -216,6 +221,7 @@ async def run_sales_agent(req: AgentRequest, request: Request):
             async for event in run_agent(
                 linkedin_url=linkedin_url,
                 owner=owner,
+                sender=sender,
                 message=req.message,
                 lead_id=req.lead_id,
             ):

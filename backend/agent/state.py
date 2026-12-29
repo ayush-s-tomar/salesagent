@@ -6,6 +6,7 @@ class AgentState(TypedDict):
     linkedin_url: Optional[str]
     message: Optional[str]
     lead_id: Optional[int]
+    sender: Optional[dict]          # Browser-supplied sender settings (name, product)
     owner: Optional[str]            # Visitor id that owns the saved lead ("" = shared anonymous space)
 
     # Gathered data

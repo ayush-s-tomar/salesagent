@@ -276,19 +276,26 @@ def _chat_nonempty(messages: list, system: str, attempts: int = 3) -> str:
     return ""
 
 
-def _fallback_email(first_name: str, company: str, primary_content: str, sender_name: str) -> str:
+def _fallback_email(
+    first_name: str, company: str, primary_content: str, sender_name: str, product: str = None
+) -> str:
     """Last-resort draft so the card is never blank. Uses only the first
     sentence of the real research text, never an invented fact."""
     fact = ""
     if primary_content and primary_content.strip():
         fact = re.split(r"(?<=[.!?])\s+", primary_content.strip())[0][:200]
     target = company or "your team"
+    offer = (
+        "We offer " + product.strip().rstrip(".!? ") + "."
+        if product
+        else "We help sales teams turn signals like this into prioritized, personalized outreach."
+    )
     opener = fact if fact else f"Quick question about how {target} prioritizes outbound leads."
     return (
         f"Subject: Quick question for {target}\n\n"
         f"Hi {first_name},\n\n"
         f"{opener}\n\n"
-        "We help sales teams turn signals like this into prioritized, personalized outreach. "
+        f"{offer} "
         "Would a 15-minute call on Tuesday work?\n\n"
         f"Best,\n{sender_name}"
     )
@@ -313,8 +320,11 @@ def node_email(state: AgentState) -> AgentState:
     news = (state.get("company_news") or "")[:500]
     jobs = (state.get("job_postings") or "")[:400]
     tech = (state.get("tech_stack") or "")[:300]
-    sender_name = os.getenv("SENDER_NAME", "the sender")
-    product_desc = os.getenv(
+    # Sender settings sent from the browser win over the server's environment defaults.
+    sender = state.get("sender") or {}
+    custom_product = sender.get("product") or None
+    sender_name = sender.get("name") or os.getenv("SENDER_NAME", "the sender")
+    product_desc = custom_product or os.getenv(
         "SENDER_PRODUCT",
         "software that helps sales teams turn research signals into prioritized, personalized outreach",
     )
@@ -392,7 +402,7 @@ Return ONLY the email with Subject: on first line."""
     used_fallback = False
     if not email:
         trace.append({"step": "email", "status": "running", "msg": "No usable draft or no research text, using fallback template"})
-        email = _fallback_email(first_name, company, primary_content, sender_name)
+        email = _fallback_email(first_name, company, primary_content, sender_name, custom_product)
         used_fallback = True
 
     source_text = primary_content + " " + supporting_note
@@ -431,7 +441,7 @@ Return ONLY the corrected email with Subject: on first line."""
         if corrected:
             email = corrected
         if _validate_email(email, source_text):
-            email = _fallback_email(first_name, company, primary_content, sender_name)
+            email = _fallback_email(first_name, company, primary_content, sender_name, custom_product)
             used_fallback = True
 
     state["email_draft"] = email
@@ -533,6 +543,7 @@ async def run_agent(
     message: str = None,
     lead_id: int = None,
     owner: str = "",
+    sender: dict = None,
 ) -> AsyncGenerator[dict, None]:
     """Run the agent and stream trace events while it works.
 
@@ -544,6 +555,7 @@ async def run_agent(
     that were already produced, so the caller's error handling still applies.
     """
     initial_state = fresh_state(linkedin_url, message, lead_id)
+    initial_state["sender"] = sender or {}
     initial_state["owner"] = owner
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue()
