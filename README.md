@@ -42,6 +42,8 @@ If the Groq daily quota is used up, the UI shows a clear error. Try again after 
 
 Each generated email can be copied, opened in your email app (a `mailto:` link), or downloaded as a `.txt` file.
 
+The Batch tab runs up to five profiles one after another. The server allows one run per 30 seconds, so each profile starts after a visible countdown (five take roughly 5 to 8 minutes) and the tab has to stay open. A rejected URL costs nothing and the batch carries on, a usage limit stops it and marks the rest as not run, and "Stop after this one" finishes the current profile and skips the rest.
+
 Under "Sender settings" on the Agent page you can set the name the email is signed with and a short description of what you offer. They are saved in your browser only and sent with each run; leave them blank to use the demo defaults.
 
 Your leads are private to your browser: the app creates a random visitor id, keeps it in local storage and sends it with every request, so other visitors never see your leads, deals or edits. Clearing the site data (or using a private window) starts an empty workspace.

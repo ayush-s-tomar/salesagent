@@ -1,8 +1,9 @@
 import React from 'react';
-import { Bot, ClipboardList, Users } from 'lucide-react';
+import { Bot, ClipboardList, Users, Layers } from 'lucide-react';
 
 const items = [
   { key: 'agent', icon: Bot, label: 'Agent' },
+  { key: 'batch', icon: Layers, label: 'Batch' },
   { key: 'pipeline', icon: ClipboardList, label: 'Pipeline' },
   { key: 'leads', icon: Users, label: 'Leads' },
 ];
