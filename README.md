@@ -308,6 +308,10 @@ How to read this:
 
 `backend/tests/test_pipeline_scenarios.py` runs the real pipeline (research, scoring, drafting, validation, fallback, saving) against scripted search and model responses from `backend/tests/fixtures/pipeline_scenarios.json`. It covers failures found while building this project: an invented company on a thin profile, a search that returns the wrong person, a compound company name, a draft with invented numbers, empty model output and failed searches. It uses no network and no API keys, blocks outbound connections, and runs in CI on every push. It checks the wiring and the guardrails, not the quality of real model output, which is what the live evals above are for.
 
+### Running the evals in GitHub Actions
+
+The **Evals (manual)** workflow runs the evals from the Actions tab (**Run workflow**). It needs two repository secrets, `GROQ_API_KEY` and `TAVILY_API_KEY`, and takes an optional repository variable `GROQ_JUDGE_MODEL`. You can choose a group, a list of case ids or a case limit. It never runs on push or pull request, only one run can go at a time because the API quota is shared, and it does not use the production database. Each run prints a summary on its page and uploads the raw run logs as an artifact. The job fails if no results were produced or a case hit an agent error; failing cases are reported but do not fail the job.
+
 ## Troubleshooting
 
 | What you see | Why | What to do |
